@@ -1,18 +1,19 @@
 # robodriver_robot_so101_aio_ros2/node.py
 
 import threading
-from typing import Dict
 
 import cv2
 import numpy as np
-
+import logging_mp
 import rclpy
+
 from rclpy.node import Node
+from std_msgs.msg import Header
 from sensor_msgs.msg import Image, JointState
 from geometry_msgs.msg import Pose
 from nav_msgs.msg import Odometry
+from typing import Dict, Any
 
-import logging_mp
 
 logger = logging_mp.get_logger(__name__)
 
@@ -35,7 +36,7 @@ NODE_CONFIG = {
     },
     "camera_topics": {
         "image_top": {
-            "topic": "/image_raw",
+            "topic": "/camera/camera/color/image_raw",
             "msg": "Image"
         }
     }
@@ -75,10 +76,10 @@ class So101AioRos2Node(Node):
         self.recv_images: Dict[str, np.ndarray] = {}
         self.recv_images_status: Dict[str, int] = {}
 
-        self.recv_follower: Dict[str, float] = {}
+        self.recv_follower: Dict[str, Any] = {}
         self.recv_follower_status: Dict[str, int] = {}
 
-        self.recv_leader: Dict[str, float] = {}
+        self.recv_leader: Dict[str, Any] = {}
         self.recv_leader_status: Dict[str, int] = {}
 
         self.lock = threading.Lock()
@@ -151,6 +152,12 @@ class So101AioRos2Node(Node):
                 f"[Direct] Leader subscriber '{comp_name}' at {topic} ({msg_name})"
             )
 
+        self.pub_action_joint_states = self.create_publisher(
+            JointState,
+            topic="/joint_states",
+            qos_profile=10,
+        )
+
         # ---- cameras: 订阅所有 camera_topics（目前只支持 Image）----
         self.camera_subs = []
         for cam_name, cfg in self.camera_cfgs.items():
@@ -210,8 +217,10 @@ class So101AioRos2Node(Node):
         try:
             with self.lock:
                 event_id = comp_name
-                values = np.array(msg.position, dtype=float)  # shape (6,)
-                self.recv_follower[event_id] = values
+                self.recv_follower[event_id] = {
+                    name: position
+                    for name, position in zip(msg.name, msg.position)
+                }
                 self.recv_follower_status[event_id] = CONNECT_TIMEOUT_FRAME
         except Exception as e:
             logger.error(f"Joint callback error (follower:{comp_name}): {e}")
@@ -220,8 +229,10 @@ class So101AioRos2Node(Node):
         try:
             with self.lock:
                 event_id = comp_name
-                values = np.array(msg.position, dtype=float)
-                self.recv_leader[event_id] = values
+                self.recv_leader[event_id] = {
+                    name: position
+                    for name, position in zip(msg.name, msg.position)
+                }
                 self.recv_leader_status[event_id] = CONNECT_TIMEOUT_FRAME
         except Exception as e:
             logger.error(f"Joint callback error (leader:{comp_name}): {e}")
@@ -354,6 +365,17 @@ class So101AioRos2Node(Node):
                 self.recv_leader_status[event_id] = CONNECT_TIMEOUT_FRAME
         except Exception as e:
             logger.error(f"Odometry callback error (leader:{comp_name}): {e}")
+
+    def ros2_send(self, action: dict[str, Any]):
+
+        msg = JointState()
+        msg.header = Header()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.name = list(action.keys())
+        msg.position = [float(value) for value in action.values()]
+        msg.velocity = []
+        msg.effort = []
+        self.pub_action_joint_states.publish(msg)
 
     # ======================
     # spin 线程控制

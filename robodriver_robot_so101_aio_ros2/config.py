@@ -18,27 +18,23 @@ class So101AioRos2RobotConfig(RobotConfig):
     # 按组件分组：{ comp_id: { joint_name: Motor, ... }, ... }
     leader_motors: Dict[str, Dict[str, Motor]] = field(
         default_factory=lambda norm_mode_body=norm_mode_body: {
-            "leader_arm": {
-                "joint_0": Motor(1, "robot_motor", norm_mode_body),
-                "joint_1": Motor(2, "robot_motor", norm_mode_body),
-                "joint_2": Motor(3, "robot_motor", norm_mode_body),
-                "joint_3": Motor(4, "robot_motor", norm_mode_body),
-                "joint_4": Motor(5, "robot_motor", norm_mode_body),
-                "joint_5": Motor(6, "robot_motor", norm_mode_body),
-            },
+            "shoulder_pan": Motor(1, "sts3215", norm_mode_body),
+            "shoulder_lift": Motor(2, "sts3215", norm_mode_body),
+            "elbow_flex": Motor(3, "sts3215", norm_mode_body),
+            "wrist_flex": Motor(4, "sts3215", norm_mode_body),
+            "wrist_roll": Motor(5, "sts3215", norm_mode_body),
+            "gripper": Motor(6, "sts3215", MotorNormMode.RANGE_0_100),
         }
     )
 
     follower_motors: Dict[str, Dict[str, Motor]] = field(
         default_factory=lambda norm_mode_body=norm_mode_body: {
-            "follower_arm": {
-                "joint_0": Motor(1, "robot_motor", norm_mode_body),
-                "joint_1": Motor(2, "robot_motor", norm_mode_body),
-                "joint_2": Motor(3, "robot_motor", norm_mode_body),
-                "joint_3": Motor(4, "robot_motor", norm_mode_body),
-                "joint_4": Motor(5, "robot_motor", norm_mode_body),
-                "joint_5": Motor(6, "robot_motor", norm_mode_body),
-            },
+            "shoulder_pan": Motor(1, "sts3215", norm_mode_body),
+            "shoulder_lift": Motor(2, "sts3215", norm_mode_body),
+            "elbow_flex": Motor(3, "sts3215", norm_mode_body),
+            "wrist_flex": Motor(4, "sts3215", norm_mode_body),
+            "wrist_roll": Motor(5, "sts3215", norm_mode_body),
+            "gripper": Motor(6, "sts3215", MotorNormMode.RANGE_0_100),
         }
     )
 
@@ -50,5 +46,6 @@ class So101AioRos2RobotConfig(RobotConfig):
 
     use_videos: bool = False
 
-    microphones: Dict[str, int] = field(default_factory=lambda: {}
+    microphones: Dict[str, int] = field(
+        default_factory=lambda: {}
     )

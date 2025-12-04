@@ -12,7 +12,7 @@ keywords = ["robotics", "lerobot", "so101_aio_ros2"]
 
 dependencies = [
     "logging_mp",
-    "rclpy",
+
     "numpy",
     "pyzmq",
     "opencv-python",

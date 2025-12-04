@@ -1,10 +1,10 @@
 import time
-from functools import cached_property
-from typing import Any
-
+import logging_mp
 import numpy as np
 import rclpy
-import logging_mp
+
+from functools import cached_property
+from typing import Any
 
 from lerobot.cameras import make_cameras_from_configs
 from lerobot.utils.errors import DeviceNotConnectedError, DeviceAlreadyConnectedError
@@ -48,17 +48,15 @@ class So101AioRos2Robot(Robot):
     @property
     def _follower_motors_ft(self) -> dict[str, type]:
         return {
-            f"follower_{joint_name}.pos": float
-            for comp_name, joints in self.follower_motors.items()
-            for joint_name in joints.keys()
+            f"follower_{motor}.pos": float
+            for motor in self.follower_motors
         }
     
     @property
     def _leader_motors_ft(self) -> dict[str, type]:
         return {
-            f"leader_{joint_name}.pos": float
-            for comp_name, joints in self.leader_motors.items()
-            for joint_name in joints.keys()
+            f"leader_{motor}.pos": float
+            for motor in self.leader_motors
         }
 
     @property
@@ -113,26 +111,26 @@ class So101AioRos2Robot(Robot):
             # 主臂
             (
                 lambda: all(
-                    any(name in key for key in self.robot_ros2_node.recv_leader)
+                    any(name in key for _leader_name, leader in self.robot_ros2_node.recv_leader.items() for key in leader)
                     for name in self.leader_motors
                 ),
                 lambda: [
                     name
                     for name in self.leader_motors
-                    if not any(name in key for key in self.robot_ros2_node.recv_leader)
+                    if not any(name in key for _leader_name, leader in self.robot_ros2_node.recv_leader.items() for key in leader)
                 ],
                 "等待主臂数据超时",
             ),
             # 从臂
             (
                 lambda: all(
-                    any(name in key for key in self.robot_ros2_node.recv_follower)
+                    any(name in key for _follower_name, follower in self.robot_ros2_node.recv_follower.items() for key in follower)
                     for name in self.follower_motors
                 ),
                 lambda: [
                     name
                     for name in self.follower_motors
-                    if not any(name in key for key in self.robot_ros2_node.recv_follower)
+                    if not any(name in key for _follower_name, follower in self.robot_ros2_node.recv_follower.items() for key in follower)
                 ],
                 "等待从臂数据超时",
             ),
@@ -209,7 +207,7 @@ class So101AioRos2Robot(Robot):
             leader_received = [
                 name
                 for name in self.leader_motors
-                if any(name in key for key in self.robot_ros2_node.recv_leader)
+                if any(name in key for _leader_name, leader in self.robot_ros2_node.recv_leader.items() for key in leader)
             ]
             success_messages.append(f"主臂数据: {', '.join(leader_received)}")
 
@@ -217,7 +215,7 @@ class So101AioRos2Robot(Robot):
             follower_received = [
                 name
                 for name in self.follower_motors
-                if any(name in key for key in self.robot_ros2_node.recv_follower)
+                if any(name in key for _follower_name, follower in self.robot_ros2_node.recv_follower.items() for key in follower)
             ]
             success_messages.append(f"从臂数据: {', '.join(follower_received)}")
 
@@ -258,22 +256,28 @@ class So101AioRos2Robot(Robot):
         start = time.perf_counter()
         obs_dict: dict[str, Any] = {}
 
-        # ---- 逐组件展开，然后逐 joint 填入 ----
-        for comp_name, joints in self.follower_motors.items():
+        for name in self.follower_motors:
+            for _follower_name, follower in self.robot_ros2_node.recv_follower.items():
+                for key, value in follower.items():
+                    if name == key:
+                        obs_dict[f"follower_{name}.pos"] = float(value)
 
-            # node 中按组件名存放关节数组，例如：
-            # self.recv_follower["follower_arm"] = np.array([... 6 joints ...])
-            vec = self.robot_ros2_node.recv_follower.get(comp_name)
-            if vec is None:
-                continue
+        # # ---- 逐组件展开，然后逐 joint 填入 ----
+        # for comp_name, joints in self.follower_motors.items():
 
-            # joints.keys() = ["joint_0", ..., "joint_5"]
-            joint_names = list(joints.keys())
+        #     # node 中按组件名存放关节数组，例如：
+        #     # self.recv_follower["follower_arm"] = np.array([... 6 joints ...])
+        #     vec = self.robot_ros2_node.recv_follower.get(comp_name)
+        #     if vec is None:
+        #         continue
 
-            for idx, joint in enumerate(joint_names):
-                if idx >= len(vec):
-                    break
-                obs_dict[f"follower_{joint}.pos"] = float(vec[idx])
+        #     # joints.keys() = ["joint_0", ..., "joint_5"]
+        #     joint_names = list(joints.keys())
+
+        #     for idx, joint in enumerate(joint_names):
+        #         if idx >= len(vec):
+        #             break
+        #         obs_dict[f"follower_{joint}.pos"] = float(vec[idx])
 
         dt_ms = (time.perf_counter() - start) * 1e3
         logger.debug(f"{self} read follower state: {dt_ms:.1f} ms")
@@ -297,20 +301,26 @@ class So101AioRos2Robot(Robot):
         start = time.perf_counter()
         act_dict: dict[str, Any] = {}
 
-        # ---- 逐组件展开，然后逐 joint 填入 ----
-        for comp_name, joints in self.leader_motors.items():
+        for name in self.leader_motors:
+            for _leader_name, leader in self.robot_ros2_node.recv_leader.items():
+                for key, value in leader.items():
+                    if name == key:
+                        act_dict[f"leader_{name}.pos"] = float(value)
 
-            # node 中按组件名存放关节数组
-            vec = self.robot_ros2_node.recv_leader.get(comp_name)
-            if vec is None:
-                continue
+        # # ---- 逐组件展开，然后逐 joint 填入 ----
+        # for comp_name, joints in self.leader_motors.items():
 
-            joint_names = list(joints.keys())
+        #     # node 中按组件名存放关节数组
+        #     vec = self.robot_ros2_node.recv_leader.get(comp_name)
+        #     if vec is None:
+        #         continue
 
-            for idx, joint in enumerate(joint_names):
-                if idx >= len(vec):
-                    break
-                act_dict[f"leader_{joint}.pos"] = float(vec[idx])
+        #     joint_names = list(joints.keys())
+
+        #     for idx, joint in enumerate(joint_names):
+        #         if idx >= len(vec):
+        #             break
+        #         act_dict[f"leader_{joint}.pos"] = float(vec[idx])
 
         dt_ms = (time.perf_counter() - start) * 1e3
         logger.debug(f"{self} read action: {dt_ms:.1f} ms")
@@ -326,10 +336,20 @@ class So101AioRos2Robot(Robot):
                 f"{self} is not connected. You need to run `robot.connect()`."
             )
 
-        goal_joint = [val for _key, val in action.items()]
-        goal_joint_numpy = np.array(goal_joint, dtype=np.float32)
+        # goal_joint = [val for _key, val in action.items()]
+        # goal_joint_numpy = np.array(goal_joint, dtype=np.float32)
 
-        # node 需要实现 ros2_send("action_joint", numpy_array)
-        self.robot_ros2_node.ros2_send("action_joint", goal_joint_numpy)
+        # Extract motor names from keys like 'leader_elbow.pos' -> 'elbow'
+        cleaned_action = {}
+        for key, value in action.items():
+            if key.startswith("leader_") and key.endswith(".pos"):
+                motor = key[len("leader_"):-len(".pos")]
+                cleaned_action[motor] = value
+            else:
+                raise ValueError(f"Unexpected action key format: {key}. Expected 'leader_{{motor}}.pos'.")
+
+        # Send the cleaned action to the ROS 2 node
+        self.robot_ros2_node.ros2_send(cleaned_action)
 
         return {f"{arm_motor}.pos": val for arm_motor, val in action.items()}
+
