@@ -1,6 +1,0 @@
-logging_mp
-rclpy
-numpy
-pyzmq
-opencv-python
-cv_bridge
